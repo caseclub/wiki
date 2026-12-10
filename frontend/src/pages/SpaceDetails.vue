@@ -1,0 +1,252 @@
+<template>
+    <div class="flex flex-col h-full">
+        <!-- Mobile: contextual header in the shell's PageHeaderTarget
+             (tree toggle on the left, centered space name). -->
+        <PageHeaderMobile
+            v-if="isMobile"
+            :title="spaceStore.doc?.space_name || spaceId"
+        >
+            <template #prefix>
+                <Button
+                    variant="ghost"
+                    :label="__('Pages')"
+                    @click="mobileTreeOpen = true"
+                >
+                    <template #icon>
+                        <span class="lucide-panel-left size-4" aria-hidden="true" />
+                    </template>
+                </Button>
+            </template>
+        </PageHeaderMobile>
+
+        <!-- Desktop renders the mode strip in the space sidebar, which is where
+             the space lives now. Mobile has no sidebar, and the strip's actions
+             (submit, discard, merge, sync) must not hide behind the tree drawer,
+             so there it stays inline above the content. -->
+        <SpaceModeStrip v-if="isMobile" show-sync-state />
+
+        <div class="flex flex-1 min-h-0">
+            <!-- The tree lives in the app sidebar on desktop; on mobile there is
+                 no sidebar, so it rides in an off-canvas drawer instead. -->
+            <MobileDrawer
+                v-if="isMobile"
+                :open="mobileTreeOpen"
+                side="start"
+                :title="__('Pages')"
+                @update:open="mobileTreeOpen = $event"
+            >
+                <SpaceTreePanel
+                    :space-id="spaceId"
+                    :space-name="spaceStore.doc?.space_name"
+                    :space-route="spaceStore.doc?.route"
+                    :space-loaded="spaceStore.isLoaded"
+                    :tree="spaceStore.tree"
+                    :change-type-map="spaceStore.changeTypeMap"
+                    :readonly="spaceStore.isTreeReadonly"
+                    :selected-page-id="currentPageId"
+                    :selected-draft-key="currentDraftKey"
+                    @refresh="spaceStore.refreshTree"
+                    @reorder-state-change="spaceStore.setTreeReordering"
+                    @open-settings="openSettings"
+                />
+            </MobileDrawer>
+
+            <!-- No scroller here: the open page owns its own, so the editor
+                 scrolls under its sticky toolbar instead of the whole panel
+                 sliding inside a second one. -->
+            <main class="flex min-h-0 min-w-0 flex-1 flex-col bg-surface-base">
+                <!-- The review loads one change request per mount. -->
+                <router-view v-slot="{ Component, route: child }">
+                    <component
+                        :is="Component"
+                        :key="child.params.changeRequestId"
+                        :space-id="spaceId"
+                        :readonly="spaceStore.isReadonly"
+                        @refresh="spaceStore.refreshTree"
+                    />
+                </router-view>
+            </main>
+        </div>
+
+        <SpaceSettings
+            v-model="showSpaceSettings"
+            :space="spaceStore.space"
+            :space-id="spaceId"
+        />
+    </div>
+</template>
+
+<script setup>
+import { Button, PageHeaderMobile } from 'frappe-ui';
+import { computed, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
+import MobileDrawer from '../components/MobileDrawer.vue';
+import SpaceModeStrip from '../components/SpaceModeStrip.vue';
+import SpaceSettings from '../components/SpaceSettings/SpaceSettings.vue';
+import SpaceTreePanel from '../components/SpaceTreePanel.vue';
+import { useMobile } from '../composables/useMobile';
+import { useNewPageRequest } from '../composables/useNewPageRequest';
+import { useSpaceSettings } from '../composables/useSpaceSettings';
+import { SPACE_TREE_KEY } from '../lib/spaceTree.js';
+import { useChangeRequestStore } from '../stores/changeRequest';
+import { useDraftWorkspaceStore } from '../stores/draftWorkspace';
+import { useSpaceStore } from '../stores/space';
+
+const props = defineProps({
+	spaceId: {
+		type: String,
+		required: true,
+	},
+});
+
+const route = useRoute();
+
+const router = useRouter();
+const crStore = useChangeRequestStore();
+const draftStore = useDraftWorkspaceStore();
+const spaceStore = useSpaceStore();
+const { showSpaceSettings, open: openSpaceSettings } = useSpaceSettings();
+
+// Expose the draft workspace store for E2E tests (mirrors window.wikiEditor).
+// Lets specs invoke optimistic actions like moveNode without driving fragile
+// drag-and-drop sequences.
+onMounted(() => {
+	window.__draftStore = draftStore;
+});
+onBeforeUnmount(() => {
+	window.__draftStore = undefined;
+});
+
+const currentPageId = computed(() => route.params.pageId || null);
+const currentDraftKey = computed(() => route.params.docKey || null);
+
+const { isMobile } = useMobile();
+const mobileTreeOpen = ref(false);
+
+// Close the tree drawer once a page is opened from it, and whenever we leave the
+// mobile breakpoint, so it can't get stuck open behind the desktop layout.
+watch([currentPageId, currentDraftKey, isMobile], () => {
+	mobileTreeOpen.value = false;
+});
+
+// "New page" in the empty content column is answered by the tree's create
+// dialog, and on mobile the tree only exists while its drawer is open. Opening
+// the drawer mounts it; the request is still pending, so it acts on it there.
+const { pending: newPageRequested } = useNewPageRequest();
+watch(newPageRequested, (requested) => {
+	if (requested && isMobile.value) mobileTreeOpen.value = true;
+});
+
+// Settings opens from inside the tree drawer; close the drawer first so the
+// settings dialog isn't stacked behind it (and the drawer's backdrop can't
+// swallow the dialog's outside-click).
+function openSettings() {
+	mobileTreeOpen.value = false;
+	openSpaceSettings();
+}
+
+// The open page's panel is a child route, so it can't take the tree as a prop
+// without every sibling route taking it too.
+provide(
+	SPACE_TREE_KEY,
+	computed(() => spaceStore.tree),
+);
+
+// Remember the last page opened in this space (per-space, like the tree's
+// expanded-nodes state) so re-entering the space reopens it instead of the
+// "Select a page" welcome screen. We track saved pages only (document_name);
+// unsaved drafts fall back to the first page. Read/write localStorage directly
+// keyed on the *live* spaceId — a reactive useStorage key can write the old
+// space's value into the new space's key during a switch.
+function lastPageKey() {
+	return `wiki-last-page-${props.spaceId}`;
+}
+
+// `immediate` so a direct load onto a page URL (e.g. a bookmark) is remembered
+// too, not only in-app navigations that change `currentPageId`.
+watch(
+	currentPageId,
+	(pageId) => {
+		if (pageId) localStorage.setItem(lastPageKey(), pageId);
+	},
+	{ immediate: true },
+);
+
+// On the bare space route (welcome screen) open a page automatically: the
+// remembered page if it still exists, otherwise the tree's first page. Replace
+// rather than push so the back button returns to the library, not here.
+// `autoOpening` guards the async gap before route.name flips to 'SpacePage':
+// without it, a tree update mid-navigation (e.g. a git-synced background
+// sync) could fire a second replace and override the in-flight one.
+// The saved tree from the last visit can be out of date, so only the fresh
+// tree may redirect.
+let autoOpening = false;
+function pageToOpen() {
+	const tree = spaceStore.tree;
+	if (!tree || spaceStore.isTreeStale) return null;
+
+	const remembered = localStorage.getItem(lastPageKey());
+	// A page staged for deletion is still in the tree, so the remembered one has
+	// to be checked for that too, or the space reopens on a page nothing can load.
+	const rememberedNode = remembered && tree.nodeByDocumentName(remembered);
+	if (rememberedNode && !rememberedNode.isDeleted) return remembered;
+	return tree.firstPage();
+}
+
+watch(
+	() => route.name === 'SpaceDetails' && pageToOpen(),
+	(target) => {
+		if (!target || autoOpening || route.name !== 'SpaceDetails') return;
+		autoOpening = true;
+		router
+			.replace({
+				name: 'SpacePage',
+				params: { spaceId: props.spaceId, pageId: target },
+			})
+			.finally(() => {
+				autoOpening = false;
+			});
+	},
+	{ immediate: true },
+);
+
+// The open page can be deleted from under the reader: by this tab (the row is
+// struck through but the panel stays put) or by a bookmark to a page already
+// deleted in the draft. Its overlay is gone, so the editor would sit on a
+// skeleton forever. Fall back to the space, which opens the first live page.
+function isOpenPageDeleted() {
+	if (route.name !== 'SpacePage' || spaceStore.isTreeStale) return false;
+	const pageId = route.params.pageId;
+	return !!spaceStore.tree?.nodeByDocumentName(pageId)?.isDeleted && pageId;
+}
+
+watch(
+	isOpenPageDeleted,
+	(deletedPageId) => {
+		if (!deletedPageId) return;
+		router.replace({
+			name: 'SpaceDetails',
+			params: { spaceId: props.spaceId },
+		});
+	},
+	{ immediate: true },
+);
+
+watch(
+	[
+		() => route.name,
+		() => spaceStore.isEditing,
+		() => spaceStore.canContribute,
+		() => crStore.finalizing,
+	],
+	([name, editing, mayContribute, finalizing]) => {
+		if (name !== 'DraftChangeRequest' || editing || finalizing) return;
+		if (mayContribute === null) return;
+		router.replace({
+			name: 'SpaceDetails',
+			params: { spaceId: props.spaceId },
+		});
+	},
+	{ immediate: true },
+);
+</script>

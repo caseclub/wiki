@@ -1,0 +1,10 @@
+{% include "templates/wiki/print/styles.html" %}
+{% from "templates/wiki/print/macros.html" import wiki_page, page_number_footer %}
+
+{% set breadcrumbs = doc.get_breadcrumbs() %}
+{% set space = breadcrumbs.space %}
+{# Skip the first ancestor — it's the wiki space's root group, already represented by the space name. #}
+{% set ancestors = breadcrumbs.ancestors[1:] if breadcrumbs.ancestors else [] %}
+{% set trail = ([space.space_name] if space else []) + ancestors | map(attribute="title") | list %}
+{{ wiki_page(trail, doc.title, doc.get_formatted("modified"), doc.rendered_content_for_pdf) }}
+{{ page_number_footer() }}

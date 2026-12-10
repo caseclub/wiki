@@ -1,80 +1,28 @@
 # Copyright (c) 2020, Frappe and Contributors
 # See license.txt
 
-import unittest
-
 import frappe
+from frappe.utils import get_test_client
 
-from wiki.wiki.doctype.wiki_page.wiki_page import delete_wiki_page, update
+from wiki.frappe_wiki.doctype.wiki_document.test_wiki_document import _make_request
+from wiki.tests import WikiTestCase as IntegrationTestCase
 
 
-class TestWikiPage(unittest.TestCase):
+class TestLegacyWikiPageRoute(IntegrationTestCase):
 	def setUp(self):
-		wiki_page_id = frappe.db.get_value("Wiki Page", {"route": "wiki/page"}, "name")
-		if wiki_page_id:
-			frappe.delete_doc("Wiki Page", wiki_page_id)
-		for name in frappe.db.get_all("Wiki Page Revision", {"wiki_page": "wiki/page"}, pluck="name"):
-			frappe.delete_doc("Wiki Page Revision", name)
+		self.route = f"legacy-{frappe.generate_hash(length=8)}/orphan"
+		page = frappe.new_doc("Wiki Page")
+		page.update({"title": "Orphan", "route": self.route, "content": "Old content", "published": 1})
+		page.set_new_name()
+		# Wiki Page.validate always throws, so the row has to skip it like legacy data does.
+		page.db_insert()
+		frappe.db.commit()  # nosemgrep: frappe-manual-commit
+		self.addCleanup(self.delete_page, page.name)
 
-		self.wiki_page = frappe.new_doc("Wiki Page")
-		self.wiki_page.route = "wiki/page"
-		self.wiki_page.content = "Hello World"
-		self.wiki_page.title = "Hello World Title"
+	def delete_page(self, name):
+		frappe.db.delete("Wiki Page", name)
+		frappe.db.commit()  # nosemgrep: frappe-manual-commit
 
-		self.wiki_page.save()
-
-	def tearDown(self):
-		self.wiki_page.delete()
-
-	def test_wiki_page_lifecycle(self):
-		self.assertEqual(
-			frappe.db.get_value("Wiki Page", {"route": "wiki/page"}, "name"), self.wiki_page.name
-		)
-
-		update(
-			name=self.wiki_page.name,
-			content="New Content",
-			title="New Title",
-			message="test",
-		)
-
-		patches = frappe.get_all(
-			"Wiki Page Patch",
-			{"wiki_page": self.wiki_page.name},
-			["message", "new_title", "new_code", "name"],
-		)
-
-		self.assertEqual(patches[0].message, "test")
-		self.assertEqual(patches[0].new_title, "New Title")
-		self.assertEqual(patches[0].new_code, "New Content")
-
-		patch = frappe.get_doc("Wiki Page Patch", patches[0].name)
-		patch.status = "Approved"
-		patch.approved_by = "Administrator"
-		patch.save()
-		patch.submit()
-
-		wiki_page = frappe.get_doc("Wiki Page", self.wiki_page.name)
-
-		self.assertEqual(wiki_page.title, "New Title")
-		self.assertEqual(wiki_page.content, "New Content")
-
-		self.assertEqual(
-			len(
-				frappe.db.get_all(
-					"Wiki Page Revision",
-					filters={"wiki_page": wiki_page.name},
-				)
-			),
-			2,
-		)
-
-	def test_wiki_page_deletion(self):
-		delete_wiki_page(f"{self.wiki_page.route}")
-		self.assertEqual(frappe.db.exists("Wiki Page", self.wiki_page.name), None)
-
-		patches = frappe.get_all("Wiki Page Patch", {"wiki_page": self.wiki_page.name}, pluck="name")
-		self.assertEqual(patches, [])
-
-		sidebar_items = frappe.get_all("Wiki Group Item", {"wiki_page": self.wiki_page.name}, pluck="name")
-		self.assertEqual(sidebar_items, [])
+	def test_published_wiki_page_without_wiki_document_is_not_found(self):
+		response = _make_request(get_test_client(), "get", f"/{self.route}")
+		self.assertEqual(response.status_code, 404)

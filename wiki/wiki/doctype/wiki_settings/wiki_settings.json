@@ -6,71 +6,37 @@
  "engine": "InnoDB",
  "field_order": [
   "general_tab",
-  "theme_section",
-  "logo",
-  "dark_mode_logo",
   "section_break_vefv",
   "default_wiki_space",
   "table_of_contents_section",
-  "collapse_sidebar_groups",
   "enable_table_of_contents",
-  "disable_guest_access",
-  "navbar_tab",
-  "navbar_column",
-  "navbar",
-  "app_switcher_list",
-  "section_break_skhp",
-  "search_column",
-  "use_sqlite_for_search",
-  "add_search_bar",
-  "column_break_yaoi",
-  "use_redisearch_for_search",
+  "auto_convert_images_to_webp",
+  "auto_generate_meta_images",
   "feedback_tab",
   "feedback_section",
   "enable_feedback",
   "feedback_submission_limit",
   "ask_for_contact_details",
   "section_break_mmtu",
-  "javascript"
+  "javascript",
+  "header__robots_tab",
+  "head_html",
+  "github_app_tab",
+  "github_app_intro",
+  "github_app_id",
+  "github_app_client_id",
+  "github_app_public_link",
+  "github_app_secrets_section",
+  "github_app_client_secret",
+  "github_app_private_key",
+  "github_webhook_secret"
  ],
  "fields": [
-  {
-   "fieldname": "logo",
-   "fieldtype": "Attach Image",
-   "label": "Light Mode Logo"
-  },
   {
    "fieldname": "javascript",
    "fieldtype": "Code",
    "label": "Javascript",
    "options": "Javascript"
-  },
-  {
-   "default": "1",
-   "fieldname": "add_search_bar",
-   "fieldtype": "Check",
-   "label": "Add Search Bar"
-  },
-  {
-   "fieldname": "dark_mode_logo",
-   "fieldtype": "Attach Image",
-   "label": "Dark Mode Logo"
-  },
-  {
-   "fieldname": "navbar_tab",
-   "fieldtype": "Tab Break",
-   "label": "Navbar"
-  },
-  {
-   "fieldname": "navbar_column",
-   "fieldtype": "Column Break",
-   "label": "Navbar"
-  },
-  {
-   "fieldname": "navbar",
-   "fieldtype": "Table",
-   "label": "Navbar Items",
-   "options": "Top Bar Item"
   },
   {
    "fieldname": "section_break_mmtu",
@@ -86,11 +52,6 @@
    "fieldname": "default_wiki_space",
    "fieldtype": "Autocomplete",
    "label": "Default Wiki Space"
-  },
-  {
-   "fieldname": "theme_section",
-   "fieldtype": "Section Break",
-   "label": "Theme"
   },
   {
    "fieldname": "section_break_vefv",
@@ -109,27 +70,18 @@
    "label": "Enable Table of Contents"
   },
   {
-   "fieldname": "section_break_skhp",
-   "fieldtype": "Section Break",
-   "label": "Search"
-  },
-  {
-   "fieldname": "search_column",
-   "fieldtype": "Column Break"
-  },
-  {
-   "default": "0",
-   "depends_on": "eval:doc.add_search_bar;",
-   "description": "Use Redisearch instead of Frappe Web Search for faster, accurate results",
-   "fieldname": "use_redisearch_for_search",
+   "default": "1",
+   "description": "Automatically convert uploaded PNG/JPEG images to WebP to reduce page size.",
+   "fieldname": "auto_convert_images_to_webp",
    "fieldtype": "Check",
-   "label": "Use Redisearch for Search"
+   "label": "Convert Uploaded Images to WebP"
   },
   {
-   "default": "0",
-   "fieldname": "collapse_sidebar_groups",
+   "default": "1",
+   "description": "Generate a branded social preview image for pages that have no Meta Image uploaded.",
+   "fieldname": "auto_generate_meta_images",
    "fieldtype": "Check",
-   "label": "Collapse Sidebar Groups"
+   "label": "Auto Generate Meta Images"
   },
   {
    "fieldname": "feedback_section",
@@ -164,34 +116,71 @@
    "non_negative": 1
   },
   {
-   "fieldname": "app_switcher_list",
-   "fieldtype": "Table",
-   "label": "App Switcher List",
-   "options": "Wiki App Switcher List Table"
+   "fieldname": "header__robots_tab",
+   "fieldtype": "Tab Break",
+   "label": "Header / Robots"
   },
   {
-   "default": "0",
-   "fieldname": "disable_guest_access",
-   "fieldtype": "Check",
-   "label": "Disable guest access"
+   "description": "Will be included in all public Wiki pages",
+   "fieldname": "head_html",
+   "fieldtype": "Code",
+   "label": "&lt;head&gt; HTML",
+   "options": "HTML"
   },
   {
-   "default": "1",
-   "description": "Uses SQLite FTS for  searching. This takes precedence over Redis search if enabled.\n<br>\nSQLite based search is experimental.",
-   "fieldname": "use_sqlite_for_search",
-   "fieldtype": "Check",
-   "label": "Use SQLite for Search"
+   "fieldname": "github_app_tab",
+   "fieldtype": "Tab Break",
+   "label": "GitHub App"
   },
   {
-   "fieldname": "column_break_yaoi",
-   "fieldtype": "Column Break"
+   "fieldname": "github_app_intro",
+   "fieldtype": "HTML",
+   "options": "<p class=\"text-muted\">Configure a <a href=\"https://docs.github.com/en/apps/creating-github-apps\" target=\"_blank\">GitHub App</a> to let Wiki Spaces sync from GitHub repositories (including private ones). Installation access tokens are minted on demand from the App private key &mdash; no per-space secrets are stored.</p>"
+  },
+  {
+   "fieldname": "github_app_id",
+   "fieldtype": "Data",
+   "label": "GitHub App ID"
+  },
+  {
+   "fieldname": "github_app_client_id",
+   "fieldtype": "Data",
+   "label": "Client ID"
+  },
+  {
+   "description": "Public installation link, e.g. https://github.com/apps/your-app/installations/new",
+   "fieldname": "github_app_public_link",
+   "fieldtype": "Data",
+   "label": "App Public Link"
+  },
+  {
+   "fieldname": "github_app_secrets_section",
+   "fieldtype": "Section Break",
+   "label": "Secrets"
+  },
+  {
+   "fieldname": "github_app_client_secret",
+   "fieldtype": "Password",
+   "label": "Client Secret"
+  },
+  {
+   "description": "PEM-encoded private key generated for the GitHub App.",
+   "fieldname": "github_app_private_key",
+   "fieldtype": "Password",
+   "label": "Private Key"
+  },
+  {
+   "description": "Shared secret used to verify incoming webhook deliveries (TB6).",
+   "fieldname": "github_webhook_secret",
+   "fieldtype": "Password",
+   "label": "Webhook Secret"
   }
  ],
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "issingle": 1,
  "links": [],
- "modified": "2025-06-16 13:13:21.868523",
+ "modified": "2026-04-28 17:55:14.973293",
  "modified_by": "Administrator",
  "module": "Wiki",
  "name": "Wiki Settings",
@@ -214,6 +203,14 @@
    "print": 1,
    "read": 1,
    "role": "Wiki Approver",
+   "share": 1,
+   "write": 1
+  },
+  {
+   "email": 1,
+   "print": 1,
+   "read": 1,
+   "role": "Wiki Manager",
    "share": 1,
    "write": 1
   }
